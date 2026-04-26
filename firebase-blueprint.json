@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account information and balances",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "balance": { "type": "number" },
+        "totalInvested": { "type": "number" },
+        "totalWithdrawn": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "balance"]
+    },
+    "Investment": {
+      "title": "Investment",
+      "description": "User investment details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "planId": { "type": "string", "enum": ["starter", "professional", "institutional"] },
+        "amount": { "type": "number" },
+        "accruedInterest": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastPayoutAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "planId", "amount", "status", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial records of deposits, withdrawals, and payouts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal", "payout"] },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "completed", "rejected"] },
+        "currency": { "type": "string" },
+        "txHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amount", "status", "createdAt"]
+    },
+    "SystemStats": {
+      "title": "System Statistics",
+      "description": "Global platform statistics",
+      "type": "object",
+      "properties": {
+        "launchDate": { "type": "string", "format": "date-time" },
+        "totalPayouts": { "type": "number" },
+        "activeNodes": { "type": "number" },
+        "totalInvestors": { "type": "number" }
+      }
+    },
+    "Chat": {
+      "title": "Chat Session",
+      "description": "Conversation between user and admin/AI",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "unreadByAdmin": { "type": "number" },
+        "unreadByUser": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "closed"] }
+      },
+      "required": ["userId", "updatedAt", "status"]
+    },
+    "Message": {
+      "title": "Chat Message",
+      "description": "Individual message in a chat",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "sender": { "type": "string", "enum": ["user", "agent", "ai"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "sender", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "investments/{investmentId}": {
+      "schema": "Investment",
+      "description": "Global list of investments"
+    },
+    "transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Global financial records"
+    },
+    "chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Chat sessions"
+    },
+    "chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages within a chat session"
+    },
+    "system/wallets": {
+      "schema": "object",
+      "description": "Custom withdrawal addresses set by admin"
+    },
+    "stats/global": {
+      "schema": "SystemStats",
+      "description": "High-level platform statistics"
+    }
+  }
+}

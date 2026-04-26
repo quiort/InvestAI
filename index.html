@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InvestAI | Advanced Quantum Yields</title>
+    <script>
+      /**
+       * AGENT NOTE: Protection against "Cannot set property fetch of #<Window> which has only a getter"
+       * This is a common issue in proxy-heavy environments.
+       */
+      (function() {
+        const originalFetch = window.fetch ? window.fetch.bind(window) : null;
+        
+        // Use a more aggressive approach to patch window.fetch
+        try {
+          const desc = Object.getOwnPropertyDescriptor(window, 'fetch');
+          if (desc && desc.configurable) {
+            Object.defineProperty(window, 'fetch', {
+              get: function() { return originalFetch; },
+              set: function(v) { console.warn('Polyfill attempted to overwrite window.fetch. Blocked.'); },
+              configurable: true,
+              enumerable: true
+            });
+          }
+        } catch (e) {}
+
+        // Handle 'global' carefully. 
+        // If we set window.global = window, then global.fetch = ... hits the window.fetch setter.
+        if (typeof global === 'undefined') {
+          try {
+            window.global = window;
+          } catch (e) {
+            // If window is restricted, create a shim
+            window.global = Object.create(window);
+          }
+        }
+
+        // Shims for process and Buffer
+        if (typeof process === 'undefined') {
+          try { 
+            window.process = { env: { NODE_ENV: 'development' } }; 
+          } catch (e) {}
+        }
+        if (typeof Buffer === 'undefined') {
+          try {
+            window.Buffer = { isBuffer: function() { return false; } };
+          } catch (e) {}
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

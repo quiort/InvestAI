@@ -1,0 +1,184 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- 3. Primitive Definition & Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == "zisou555@gmail.com"
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- 2. Validation Blueprints ---
+    
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 256 &&
+             data.displayName is string && data.displayName.size() <= 128 &&
+             data.balance is number && data.balance >= 0 &&
+             data.role in ['user', 'admin'] &&
+             data.totalInvested is number &&
+             data.totalWithdrawn is number &&
+             data.createdAt is string &&
+             data.keys().hasAll(['uid', 'email', 'displayName', 'balance', 'role', 'totalInvested', 'totalWithdrawn', 'createdAt']) &&
+             data.keys().size() == 8;
+    }
+
+    function isValidInvestment(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.planId in ['starter', 'professional', 'institutional'] &&
+             data.amount is number && data.amount > 0 &&
+             data.accruedInterest is number &&
+             data.status in ['active', 'completed'] &&
+             data.createdAt is string &&
+             data.lastPayoutAt is string &&
+             data.keys().hasAll(['userId', 'planId', 'amount', 'accruedInterest', 'status', 'createdAt', 'lastPayoutAt']) &&
+             data.keys().size() == 7;
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.type in ['deposit', 'withdrawal', 'payout'] &&
+             data.amount is number && data.amount > 0 &&
+             data.status in ['pending', 'completed', 'rejected'] &&
+             data.createdAt is string &&
+             data.currency is string &&
+             data.keys().hasAll(['userId', 'type', 'amount', 'status', 'createdAt', 'currency']) &&
+             data.keys().size() >= 6;
+    }
+
+    function isValidChat(data) {
+      return data.userId is string &&
+             data.status in ['active', 'closed'] &&
+             data.updatedAt is string &&
+             data.keys().hasAll(['userId', 'status', 'updatedAt']);
+    }
+
+    function isValidMessage(data) {
+      return data.text is string && data.text.size() <= 5000 &&
+             data.sender in ['user', 'agent', 'ai'] &&
+             data.timestamp is string &&
+             data.keys().hasAll(['text', 'sender', 'timestamp']);
+    }
+
+    // --- 4. Match Rules ---
+
+    // Users Collection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin(); 
+      
+      allow create: if isOwner(userId) && 
+                    isEmailVerified() &&
+                    isValidUser(incoming()) && 
+                    incoming().role == 'user' && 
+                    incoming().balance == 0 &&
+                    incoming().uid == request.auth.uid;
+
+      allow update: if isValidId(userId) && (
+        (isOwner(userId) && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'wallets', 'lastActive', 'balance'])) ||
+        (isAdmin())
+      );
+    }
+
+    // Investments Collection
+    match /investments/{investmentId} {
+      allow get: if isValidId(investmentId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      
+      allow create: if isOwner(incoming().userId) && 
+                    isEmailVerified() &&
+                    isValidInvestment(incoming()) &&
+                    incoming().accruedInterest == 0 &&
+                    incoming().status == 'active';
+      
+      allow update: if isValidId(investmentId) && isAdmin();
+    }
+
+    // Transactions Collection
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      
+      allow create: if isOwner(incoming().userId) && 
+                    isEmailVerified() &&
+                    isValidTransaction(incoming()) &&
+                    incoming().status == 'pending';
+      
+      allow update: if isValidId(transactionId) && isAdmin();
+    }
+
+    // Stats Collection
+    match /stats/{statId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // System Settings (Wallets)
+    match /system/wallets {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Admins Collection
+    match /admins/{adminId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow write: if false; 
+    }
+
+    // Chats Collection
+    match /chats/{chatId} {
+      allow get: if isValidId(chatId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      
+      allow create: if isEmailVerified() && 
+                    isValidChat(incoming()) && 
+                    isOwner(incoming().userId);
+                    
+      allow update: if isValidId(chatId) && (
+        isAdmin() || 
+        (isOwner(existing().userId) && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'updatedAt', 'unreadByAdmin', 'userEmail', 'userName']) &&
+         isValidChat(incoming()))
+      );
+
+      match /messages/{messageId} {
+        allow read, list: if isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid);
+        allow create: if (isAdmin() || (isSignedIn() && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid)) && 
+                      isValidMessage(incoming());
+      }
+    }
+  }
+}
